@@ -1,11 +1,30 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
 reviews:
+  profile: assertive
   high_level_summary: true
-  review_status: true
-  poem: false
   auto_review:
-    base_branches:
-      - main
-      - develop
+    enabled: true
+    drafts: false
   path_instructions:
+    - path: "backend/src/**"
+      instructions: |
+        Check controller/service/repository boundaries, input validation, NoSQL injection,
+        allowlisted MongoDB filters, ObjectId validation, ownership checks, safe errors and redacted logs.
+        Check session expiry independent of TTL, transaction session propagation, and Atlas credential redaction.
+        Flag authentication bypass, cross-user access and missing tests.
+    - path: "frontend/src/**"
+      instructions: |
+        Check React state, accessibility, loading/error states, safe rich text,
+        session handling, and cleanup of Socket.IO listeners.
+    - path: "**/tests/**"
+      instructions: |
+        Check meaningful assertions, isolated fixtures and negative cases.
+        Do not approve tests that merely mock away the behavior under test.
+    - path: "backend/src/models/**"
+      instructions: |
+        Check schema validation, unique and TTL indexes, explicit reference handling and ownership constraints.
     - path: "**/*"
-      instructions: "Flag missing TypeScript types as HIGH. Flag async/await without try-catch as MEDIUM. Check React component structure and missing prop validation."
+      instructions: |
+        Review the stated PR scope, flag secrets and security regressions,
+        and identify missing acceptance evidence. Flag unrelated changes.
