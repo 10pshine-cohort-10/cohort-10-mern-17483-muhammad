@@ -1,3 +1,5 @@
+import { AppError } from '../utils/errors.js';
+
 const bodyErrors = new Map([
   ['entity.parse.failed', [400, 'INVALID_JSON', 'Request body must be valid JSON.']],
   ['request.aborted', [400, 'INVALID_BODY', 'Request body was interrupted.']],
@@ -23,6 +25,11 @@ export function handleError(error, req, res, next) {
   const expectedError = bodyErrors.get(error?.type);
   if (expectedError) {
     return sendError(req, res, ...expectedError);
+  }
+
+  if (error instanceof AppError) {
+    req.log.info({ code: error.code }, 'Request rejected');
+    return sendError(req, res, error.status, error.code, error.message);
   }
 
   req.log.error({ code: 'INTERNAL_ERROR' }, 'Unhandled request error');

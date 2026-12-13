@@ -15,6 +15,11 @@ const databaseSchema = z.object({
   MONGODB_DB: z.string().regex(/^[a-zA-Z0-9_-]{1,63}$/).default('notes_app_dev'),
 });
 
+const authSchema = z.object({
+  SESSION_TTL_MINUTES: z.string().regex(/^\d{1,5}$/).transform(Number)
+    .pipe(z.number().int().min(1).max(10_080)).prefault('1440'),
+});
+
 function parseEnvironment(schema, env) {
   const result = schema.safeParse(env);
   if (!result.success) {
@@ -30,4 +35,8 @@ export function readEnv(env = process.env) {
 
 export function readDatabaseEnv(env = process.env) {
   return parseEnvironment(databaseSchema, env);
+}
+
+export function readAuthEnv(env = process.env) {
+  return parseEnvironment(authSchema, env);
 }
