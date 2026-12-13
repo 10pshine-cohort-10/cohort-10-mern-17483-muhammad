@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { promisify } from 'node:util';
 import { Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
@@ -16,6 +19,18 @@ import { startTestDatabase } from './helpers/test-db.js';
 
 const runProcess = promisify(execFile);
 const noteData = { title: 'Fixture note', contentJson: { type: 'doc', content: [] } };
+
+async function waitForHealth(api, url, status) {
+  const deadline = Date.now() + 25_000;
+  while (Date.now() < deadline) {
+    assert.equal(api.exitCode, null, 'API exited before reporting readiness');
+    const response = await fetch(url, { signal: AbortSignal.timeout(1000) }).catch(() => null);
+    if (response?.status === status) return response.json();
+    await response?.body?.cancel();
+    await delay(200);
+  }
+  assert.fail(`API did not report HTTP ${status} before the readiness deadline`);
+}
 
 describe('MongoDB replica-set data layer', function () {
   let fixture;
@@ -109,6 +124,33 @@ describe('MongoDB replica-set data layer', function () {
     const committedId = await runTransaction(db, async (session) =>
       (await createNote(db, owner._id, noteData, session))._id);
     assert.ok(await findNote(db, owner._id, committedId));
+  });
+
+  it('reports live database loss and recovery through the production server', async function () {
+    this.timeout(90_000);
+    const probe = createServer().listen(0, '127.0.0.1');
+    await once(probe, 'listening');
+    const { port } = probe.address();
+    await new Promise((resolve) => probe.close(resolve));
+
+    const api = spawn(process.execPath, ['src/server.js'], {
+      env: { ...process.env, ...fixture.databaseConfig, NODE_ENV: 'test', PORT: String(port) },
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    const closed = new Promise((resolve) => api.once('close', resolve));
+    const url = `http://127.0.0.1:${port}/api/health`;
+    try {
+      await once(api, 'spawn');
+      assert.equal((await waitForHealth(api, url, 200)).data.status, 'ok');
+      await fixture.stopMembers();
+      assert.equal((await waitForHealth(api, url, 503)).error.code, 'SERVICE_UNAVAILABLE');
+      await fixture.restartMembers();
+      assert.equal((await waitForHealth(api, url, 200)).data.status, 'ok');
+    } finally {
+      api.kill();
+      await closed;
+    }
   });
 });
 

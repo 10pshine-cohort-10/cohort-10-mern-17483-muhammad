@@ -17,6 +17,11 @@ export async function startTestDatabase() {
     return {
       db,
       databaseConfig,
+      stopMembers: () => replica.stop({ doCleanup: false }),
+      async restartMembers() {
+        await replica.start();
+        await replica.waitUntilRunning();
+      },
       async close() {
         try {
           await db.destroy();
