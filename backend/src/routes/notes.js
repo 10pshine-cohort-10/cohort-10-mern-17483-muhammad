@@ -1,0 +1,24 @@
+import cookieParser from 'cookie-parser';
+import { Router } from 'express';
+import { notesController } from '../controllers/notes.js';
+import { requireAuth } from '../middleware/auth.js';
+import { requireAppOrigin, requireCsrf } from '../middleware/csrf.js';
+import { sessionCookies } from '../utils/session.js';
+
+export function createNotesRouter(db, config) {
+  const router = Router();
+  const controller = notesController(db);
+  const authenticate = requireAuth(db, sessionCookies(config.NODE_ENV === 'production'));
+
+  router.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  router.use(requireAppOrigin(config.APP_ORIGIN), cookieParser(), authenticate);
+  router.get('/', controller.list);
+  router.post('/', requireCsrf, controller.create);
+  router.get('/:id', controller.read);
+  router.patch('/:id', requireCsrf, controller.update);
+  router.delete('/:id', requireCsrf, controller.delete);
+  return router;
+}
