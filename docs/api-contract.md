@@ -2,11 +2,13 @@
 
 ## Health
 
-`GET /api/health` returns HTTP 200 with `Cache-Control: no-store` and this JSON body.
+`GET /api/health` returns HTTP 200 while MongoDB is connected, with `Cache-Control: no-store` and this JSON body.
 
 ```json
 {"data":{"status":"ok"}}
 ```
+
+If the database becomes unavailable after startup, the endpoint returns HTTP 503 with the standard error shape and `Cache-Control: no-store`.
 
 ## Request IDs
 
@@ -34,5 +36,6 @@ If request parsing succeeds and no route matches, the API returns HTTP 404 with 
 | 413 | `PAYLOAD_TOO_LARGE` | The JSON body exceeds 100 KiB. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | The JSON charset or content encoding is unsupported. |
 | 500 | `INTERNAL_ERROR` | An unexpected failure occurred. |
+| 503 | `SERVICE_UNAVAILABLE` | The database connection is unavailable. |
 
 Express applies the JSON parser to `/api` requests that reach it. The health check responds before parsing. Auth, notes, and file transfer endpoints will be documented as they are implemented.

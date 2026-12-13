@@ -10,11 +10,24 @@ const schema = z.object({
   }).default('http://localhost:5173'),
 });
 
-export function readEnv(env = process.env) {
+const databaseSchema = z.object({
+  MONGODB_URI: z.string().regex(/^mongodb(?:\+srv)?:\/\/[^\s<>]+$/),
+  MONGODB_DB: z.string().regex(/^[a-zA-Z0-9_-]{1,63}$/).default('notes_app_dev'),
+});
+
+function parseEnvironment(schema, env) {
   const result = schema.safeParse(env);
   if (!result.success) {
     const fields = result.error.issues.map(({ path }) => path.join('.'));
     throw new Error(`Invalid environment variables (${fields.join(', ')})`);
   }
   return result.data;
+}
+
+export function readEnv(env = process.env) {
+  return parseEnvironment(schema, env);
+}
+
+export function readDatabaseEnv(env = process.env) {
+  return parseEnvironment(databaseSchema, env);
 }

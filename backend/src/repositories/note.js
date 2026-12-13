@@ -1,0 +1,50 @@
+import { isObjectIdOrHexString } from 'mongoose';
+
+function ownerFilter(userId) {
+  if (!isObjectIdOrHexString(userId)) throw new TypeError('Invalid user ID.');
+  return { userId };
+}
+
+function noteFilter(userId, noteId) {
+  if (!isObjectIdOrHexString(noteId)) throw new TypeError('Invalid note ID.');
+  return { ...ownerFilter(userId), _id: noteId };
+}
+
+export async function createNote(db, userId, { title, contentJson, contentText, status }, session) {
+  const owner = ownerFilter(userId);
+  if (!await db.models.User.exists({ _id: owner.userId }).session(session ?? null)) {
+    throw new Error('Note owner does not exist.');
+  }
+  const [note] = await db.models.Note.create([{ ...owner, title, contentJson, contentText, status }], { session });
+  return note.toObject();
+}
+
+export function findNote(db, userId, noteId, session) {
+  return db.models.Note.findOne(noteFilter(userId, noteId)).session(session ?? null).lean().exec();
+}
+
+export async function updateNote(db, userId, noteId, version, patch, session) {
+  const filter = noteFilter(userId, noteId);
+  if (!Number.isSafeInteger(version) || version < 0 || version === Number.MAX_SAFE_INTEGER) {
+    throw new TypeError('Invalid note version.');
+  }
+  const changes = {};
+  for (const key of ['title', 'contentJson', 'contentText', 'status']) {
+    if (Object.hasOwn(patch, key) && patch[key] !== undefined) changes[key] = patch[key];
+  }
+  if (!Object.keys(changes).length) throw new TypeError('No editable fields provided.');
+
+  const note = await db.models.Note.findOneAndUpdate(
+    { ...filter, version },
+    { $set: changes, $inc: { version: 1 } },
+    { returnDocument: 'after', runValidators: true, session },
+  ).lean().exec();
+  if (note) return { status: 'updated', note };
+
+  const exists = await db.models.Note.exists(filter).session(session ?? null);
+  return { status: exists ? 'conflict' : 'not_found' };
+}
+
+export function deleteNote(db, userId, noteId, session) {
+  return db.models.Note.deleteOne(noteFilter(userId, noteId)).session(session ?? null).exec();
+}
