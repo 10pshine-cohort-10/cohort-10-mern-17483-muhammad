@@ -4,7 +4,8 @@ import { validCsrfToken } from '../utils/session.js';
 export function requireAppOrigin(origin) {
   return (req, _res, next) => {
     const incoming = req.get('Origin');
-    if (incoming === origin || (req.method === 'GET' && incoming === undefined)) return next();
+    const reading = req.method === 'GET' || req.method === 'HEAD';
+    if (incoming === origin || (reading && incoming === undefined)) return next();
     throw new AppError(403, 'INVALID_ORIGIN', 'Request origin is not allowed.');
   };
 }

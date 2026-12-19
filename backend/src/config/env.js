@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 const schema = z.object({
@@ -8,6 +9,10 @@ const schema = z.object({
     const url = URL.parse(value);
     return url !== null && ['http:', 'https:'].includes(url.protocol) && url.origin === value;
   }).default('http://localhost:5173'),
+  TRUST_PROXY: z.string().transform((value) => value.trim() ? value.split(',').map((ip) => ip.trim()) : [])
+    .refine((addresses) => addresses.every((ip) => isIP(ip) !== 0)).optional(),
+}).refine(({ NODE_ENV, APP_ORIGIN }) => NODE_ENV !== 'production' || APP_ORIGIN.startsWith('https://'), {
+  path: ['APP_ORIGIN'],
 });
 
 const databaseSchema = z.object({

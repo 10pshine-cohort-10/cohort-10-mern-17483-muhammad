@@ -1,10 +1,15 @@
 import express from 'express';
 import { mongo } from 'mongoose';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createLogger, requestLogger } from './config/logger.js';
 import { handleError, notFound } from './middleware/error.js';
+import { securityHeaders } from './middleware/security.js';
 import { createAuthRouter } from './routes/auth.js';
 import { health } from './routes/health.js';
 import { createNotesRouter } from './routes/notes.js';
+
+const frontend = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
 
 function databaseUnavailable(res) {
   return res.set('Cache-Control', 'no-store').status(503).json({
@@ -18,9 +23,12 @@ function databaseUnavailable(res) {
 
 export function createApp({ db, authConfig, logger = createLogger(), isReady = () => true } = {}) {
   const app = express();
+  const production = authConfig?.NODE_ENV === 'production';
 
   app.disable('x-powered-by');
+  app.set('trust proxy', authConfig?.TRUST_PROXY?.length ? authConfig.TRUST_PROXY : false);
   app.use(requestLogger(logger));
+  app.use(securityHeaders(production));
   app.get('/api/health', (req, res) => isReady() ? health(req, res) : databaseUnavailable(res));
   app.use('/api', express.json({ limit: '100kb', inflate: false }));
   if (db) {
@@ -34,6 +42,22 @@ export function createApp({ db, authConfig, logger = createLogger(), isReady = (
         || error instanceof mongo.MongoNotConnectedError;
       if (!res.headersSent && (connectionError || !isReady())) return databaseUnavailable(res);
       return next(error);
+    });
+  }
+  app.use('/api', notFound);
+  if (production) {
+    app.use('/assets', express.static(join(frontend, 'assets'), {
+      immutable: true,
+      maxAge: '1y',
+      index: false,
+      redirect: false,
+    }), notFound);
+    app.get('/{*path}', (req, res, next) => {
+      if (extname(req.path) || !req.accepts('html')) return next();
+      res.sendFile('index.html', { root: frontend, headers: { 'Cache-Control': 'no-cache' } }, (error) => {
+        if (error?.code === 'ENOENT') return next();
+        if (error) next(error);
+      });
     });
   }
   app.use(notFound);
