@@ -13,7 +13,10 @@
     "db:indexes": "node --env-file-if-exists=.env src/db/init-indexes.js"
   },
   "dependencies": {
+    "argon2": "0.45.3",
+    "cookie-parser": "1.4.7",
     "express": "^5.2.1",
+    "express-rate-limit": "8.7.6",
     "mongoose": "9.13.3",
     "pino": "^10.0.0",
     "pino-http": "^11.0.0",

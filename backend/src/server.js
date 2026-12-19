@@ -1,5 +1,5 @@
 import { createApp } from './app.js';
-import { readDatabaseEnv, readEnv } from './config/env.js';
+import { readAuthEnv, readDatabaseEnv, readEnv } from './config/env.js';
 import { createLogger } from './config/logger.js';
 import { connectDatabase } from './db/connect.js';
 
@@ -8,9 +8,11 @@ const logger = createLogger();
 async function start() {
   let config;
   let databaseConfig;
+  let authConfig;
   try {
     config = readEnv();
     databaseConfig = readDatabaseEnv();
+    authConfig = { ...config, ...readAuthEnv() };
   } catch (error) {
     logger.fatal(error.message);
     process.exitCode = 1;
@@ -27,7 +29,7 @@ async function start() {
   }
 
   const { PORT: port } = config;
-  const server = createApp({ logger, isReady: () => db.readyState === 1 }).listen(port);
+  const server = createApp({ db, authConfig, logger, isReady: () => db.readyState === 1 }).listen(port);
   server.once('listening', () => {
     logger.info({ port }, 'API listening');
   });

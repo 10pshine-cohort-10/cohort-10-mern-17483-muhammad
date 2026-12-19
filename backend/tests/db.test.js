@@ -139,14 +139,26 @@ describe('MongoDB replica-set data layer', function () {
       windowsHide: true,
     });
     const closed = new Promise((resolve) => api.once('close', resolve));
-    const url = `http://127.0.0.1:${port}/api/health`;
+    const apiUrl = `http://127.0.0.1:${port}/api`;
+    const url = `${apiUrl}/health`;
     try {
       await once(api, 'spawn');
       assert.equal((await waitForHealth(api, url, 200)).data.status, 'ok');
       await fixture.stopMembers();
       assert.equal((await waitForHealth(api, url, 503)).error.code, 'SERVICE_UNAVAILABLE');
+      for (const path of ['/auth/me', '/notes']) {
+        const response = await fetch(apiUrl + path, { signal: AbortSignal.timeout(1000) });
+        assert.equal(response.status, 503);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        const { error } = await response.json();
+        assert.equal(error.code, 'SERVICE_UNAVAILABLE');
+        assert.equal(error.requestId, response.headers.get('x-request-id'));
+      }
       await fixture.restartMembers();
       assert.equal((await waitForHealth(api, url, 200)).data.status, 'ok');
+      const recovered = await fetch(apiUrl + '/notes', { signal: AbortSignal.timeout(1000) });
+      assert.equal(recovered.status, 401);
+      assert.equal((await recovered.json()).error.code, 'AUTHENTICATION_REQUIRED');
     } finally {
       api.kill();
       await closed;
