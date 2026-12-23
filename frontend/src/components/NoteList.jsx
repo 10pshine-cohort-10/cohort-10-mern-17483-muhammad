@@ -1,8 +1,10 @@
 import NoteCard from './NoteCard.jsx';
 
-export default function NoteList({ notes, page }) {
+export default function NoteList({ notes, page, filtered }) {
   if (notes.length === 0) {
-    return <p className="notes-empty">{page === 1 ? 'You haven’t created any notes yet.' : 'No notes on this page.'}</p>;
+    let message = 'No notes on this page.';
+    if (page === 1) message = filtered ? 'No notes match your filters.' : 'You haven’t created any notes yet.';
+    return <p className="notes-empty">{message}</p>;
   }
 
   return (

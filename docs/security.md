@@ -4,7 +4,7 @@ The production server applies Helmet headers to the frontend and API. Scripts, f
 
 Authentication and note writes require the exact configured `APP_ORIGIN`. Authenticated writes also require the session’s CSRF token. Login and registration share a limit of 20 requests per client IP per 15 minutes on each backend instance. Production cookies are `Secure`, `HttpOnly`, and `SameSite=Lax`.
 
-The API caps JSON request bodies at 100 KiB and rejects compressed request bodies. The backend validates editor documents before storage. The browser renders them through TipTap’s schema and accepts only HTTP and HTTPS links without embedded credentials.
+The API caps JSON request bodies at 100 KiB, with a 1 MiB limit for backup imports. It rejects compressed request bodies and validates editor documents before storage. The browser renders them through TipTap’s schema and accepts only HTTP and HTTPS links without embedded credentials.
 
 Request logs record a generated request ID, method, route pattern, status, and duration. Structured redaction covers credential fields and request headers, bodies, and query data. Unexpected errors return a generic message with the request ID.
 

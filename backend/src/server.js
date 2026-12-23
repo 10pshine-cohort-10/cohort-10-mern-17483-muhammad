@@ -1,8 +1,10 @@
+import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { readAuthEnv, readDatabaseEnv, readEnv } from './config/env.js';
 import { createLogger } from './config/logger.js';
 import { connectDatabase } from './db/connect.js';
 import { verifySessionCleanup } from './services/session-cleanup.js';
+import { createRealtime } from './realtime/socket.js';
 
 const logger = createLogger();
 
@@ -42,10 +44,11 @@ async function start() {
 
   const { PORT: port } = config;
   let stopping = false;
-  const app = createApp({ db, authConfig, logger, isReady: () => !stopping && db.readyState === 1 });
-  const server = app.listen(port);
-  server.headersTimeout = 10_000;
-  server.requestTimeout = 30_000;
+  const realtime = createRealtime(db, authConfig, logger);
+  const app = createApp({ db, authConfig, realtime, logger, isReady: () => !stopping && db.readyState === 1 });
+  const server = createServer({ headersTimeout: 10_000, requestTimeout: 30_000 }, app);
+  realtime.attach(server);
+  server.listen(port);
   server.once('listening', () => {
     logger.info({ port }, 'API listening');
   });
@@ -87,6 +90,7 @@ async function start() {
       await closeDatabase();
       clearTimeout(deadline);
     });
+    realtime.close();
   }
 
   process.once('SIGINT', shutdown);

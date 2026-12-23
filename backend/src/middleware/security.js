@@ -1,15 +1,15 @@
 import helmet from 'helmet';
 
-export function securityHeaders(production) {
+export function securityHeaders(productionOrigin) {
   return helmet({
-    contentSecurityPolicy: production ? {
+    contentSecurityPolicy: productionOrigin ? {
       directives: {
-        connectSrc: ["'self'"],
+        connectSrc: ["'self'", productionOrigin.replace(/^https:/, 'wss:')],
         frameAncestors: ["'none'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
       },
     } : false,
-    strictTransportSecurity: production ? { maxAge: 15_552_000, includeSubDomains: false } : false,
+    strictTransportSecurity: productionOrigin ? { maxAge: 15_552_000, includeSubDomains: false } : false,
     referrerPolicy: { policy: 'no-referrer' },
     xFrameOptions: { action: 'deny' },
   });

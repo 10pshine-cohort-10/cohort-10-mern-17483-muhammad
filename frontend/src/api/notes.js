@@ -1,7 +1,18 @@
 import { apiRequest } from './client.js';
 
-export function listNotes(page, signal) {
-  return apiRequest(`/notes?page=${page}`, { signal });
+export function listNotes({ page, q, status, sort }, signal) {
+  const params = new URLSearchParams({ page, sort });
+  if (q) params.set('q', q);
+  if (status) params.set('status', status);
+  return apiRequest(`/notes?${params}`, { signal });
+}
+
+export async function exportNotes() {
+  return (await apiRequest('/notes/export')).data;
+}
+
+export async function importNotes(archive) {
+  return (await apiRequest('/notes/import', { method: 'POST', body: archive })).data;
 }
 
 export async function getNote(id, signal) {

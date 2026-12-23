@@ -22,6 +22,9 @@ const update = z.strictObject({
 }).refine((value) => value.title !== undefined || value.contentJson !== undefined || value.status !== undefined);
 const positiveInteger = (max) => z.string().regex(/^[1-9]\d{0,3}$/).transform(Number).pipe(z.number().max(max));
 const pagination = z.strictObject({
+  q: z.string().trim().max(100).optional(),
+  status: status.optional(),
+  sort: z.enum(['newest', 'oldest']).default('newest'),
   page: positiveInteger(1000).prefault('1'),
   limit: positiveInteger(50).prefault('20'),
 });
@@ -38,7 +41,7 @@ export function readNoteId(value) {
 }
 
 export function readPagination(query) {
-  return parse(pagination, query, 'INVALID_PAGINATION', 'Provide a valid page and limit.');
+  return parse(pagination, query, 'INVALID_PAGINATION', 'Provide valid pagination, search, and filter options.');
 }
 
 export function readNoteInput(body, editing = false) {

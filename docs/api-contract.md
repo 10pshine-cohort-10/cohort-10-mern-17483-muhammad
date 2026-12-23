@@ -31,13 +31,15 @@ All notes routes require a session cookie. Writes also require the configured `O
 
 | Method and path | Request | Successful response |
 | --- | --- | --- |
-| `GET /api/notes` | Optional query `page` (1–1,000, default 1) and `limit` (1–50, default 20) | HTTP 200 with an array of summaries in `data` and `pagination: { page, limit, hasMore }` |
+| `GET /api/notes` | Optional `page` (1–1,000), `limit` (1–50), `q` (up to 100 characters), `status` (active or archived), and `sort` (newest or oldest) | HTTP 200 with summaries and `pagination: { page, limit, hasMore }` |
 | `POST /api/notes` | JSON with `title`, `contentJson`, and optional `status` | HTTP 201 with the created note in `data` |
 | `GET /api/notes/:id` | Note ID | HTTP 200 with the note in `data` |
 | `PATCH /api/notes/:id` | Current integer `version` and at least one editable field | HTTP 200 with the updated note and its new version in `data` |
 | `DELETE /api/notes/:id` | Note ID | HTTP 204 |
+| `GET /api/notes/export` | Session cookie | HTTP 200 with a version 1 backup in `data` |
+| `POST /api/notes/import` | Version 1 backup and CSRF token | HTTP 201 with `data.count` |
 
-Summaries include `id`, `title`, `status`, `version`, `createdAt`, and `updatedAt`. Detail responses also include `contentJson`. The list sorts by most recent update and then descending ID. The server derives ownership from the session and returns HTTP 404 for both missing and foreign notes.
+Summaries include `id`, `title`, `status`, `version`, `createdAt`, and `updatedAt`. Detail responses also include `contentJson`. The list defaults to page 1, 20 results, and newest updated first. IDs break timestamp ties in the selected direction. Search matches literal text in titles or derived plain text. The server derives ownership from the session and returns HTTP 404 for both missing and foreign notes.
 
 Titles are 1–200 characters after trimming. Status is `active` (the default) or `archived`. Send editor JSON with a `doc` root. The accepted content includes paragraphs, headings, lists, quotes, code blocks, horizontal rules, text, and hard breaks. Supported marks include bold, italic, strike, code, underline, and HTTP(S) links. The server normalizes links and derives searchable plain text from the accepted document.
 
@@ -73,4 +75,4 @@ If request parsing succeeds and no route matches, the API returns HTTP 404 with 
 | 500 | `INTERNAL_ERROR` | An unexpected failure occurred. |
 | 503 | `SERVICE_UNAVAILABLE` | The database connection is unavailable. |
 
-Express applies the JSON parser to `/api` requests that reach it. The health check responds before parsing. File transfer endpoints will be documented as they are implemented.
+Backups use `{ "version": 1, "notes": [...] }`. Each note contains only its title, status, and editor document. The limit is 100 notes or 1 MiB for either direction. Import validates the full archive and inserts new notes atomically. Other API JSON bodies use the 100 KiB limit.

@@ -21,7 +21,7 @@ Set the backend environment on the host. See [database setup](database.md) for t
 | `MONGODB_URI`, `MONGODB_DB` | Deployment Atlas connection and database |
 | `SESSION_TTL_MINUTES` | `1440` by default |
 
-Keep the Express listener private to the proxy. Configure the proxy to set the forwarding headers from the connection and discard client-supplied forwarding values. This lets Express use the correct client IP for auth rate limits.
+Keep the Express listener private to the proxy. Configure the proxy to set forwarding headers from the connection and discard client-supplied forwarding values. Forward WebSocket upgrades on `/socket.io/`. Use one backend instance for live updates and auth rate limits unless a shared Socket.IO adapter and shared rate-limit store are configured.
 
 Create the MongoDB indexes before starting the app.
 

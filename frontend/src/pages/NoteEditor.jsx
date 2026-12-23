@@ -59,6 +59,7 @@ function NoteForm({ initialNote }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const content = useRef(initialNote.contentJson);
+  const savedTitle = useRef(initialNote.title);
   const lifetime = useRef(null);
 
   useEffect(() => {
@@ -100,6 +101,7 @@ function NoteForm({ initialNote }) {
       const latest = await getNote(note.id, signal);
       if (signal.aborted) return;
       content.current = latest.contentJson;
+      savedTitle.current = latest.title;
       setNote(latest);
       setRevision((value) => value + 1);
       setConflict(false);
@@ -178,12 +180,14 @@ function NoteForm({ initialNote }) {
         <ConfirmDialog
           title="Delete note?"
           confirmLabel="Delete note"
+          busyLabel="Deleting…"
+          danger
           busy={pending === 'delete'}
           error={deleteError}
           onCancel={() => setConfirmDelete(false)}
           onConfirm={removeNote}
         >
-          This will permanently delete “{initialNote.title}”.
+          This will permanently delete “{savedTitle.current}”.
         </ConfirmDialog>
       )}
     </>

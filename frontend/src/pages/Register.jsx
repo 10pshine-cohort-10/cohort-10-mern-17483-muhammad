@@ -44,8 +44,9 @@ export default function Register() {
           <input name="email" type="email" autoComplete="email" maxLength={254} required />
         </label>
         <label>
-          Password
-          <input name="password" type="password" autoComplete="new-password" minLength={15} maxLength={128} aria-describedby="password-help" required />
+          <span id="register-password-label">Password</span>
+          <input name="password" type="password" autoComplete="new-password" minLength={15} maxLength={128}
+            aria-labelledby="register-password-label" aria-describedby="password-help" required />
           <span className="optional" id="password-help">Use at least 15 characters.</span>
         </label>
         <button disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>

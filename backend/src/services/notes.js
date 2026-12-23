@@ -20,8 +20,9 @@ function detail(note) {
   return { ...summary(note), contentJson: note.contentJson };
 }
 
-export async function getNotes(db, userId, { page, limit }) {
-  const notes = await listNotes(db, userId, { page, limit });
+export async function getNotes(db, userId, options) {
+  const { page, limit } = options;
+  const notes = await listNotes(db, userId, options);
   return {
     data: notes.slice(0, limit).map(summary),
     pagination: { page, limit, hasMore: notes.length > limit },

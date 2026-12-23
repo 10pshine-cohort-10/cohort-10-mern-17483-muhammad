@@ -5,9 +5,9 @@ import { requireAuth } from '../middleware/auth.js';
 import { requireAppOrigin, requireCsrf } from '../middleware/csrf.js';
 import { sessionCookies } from '../utils/session.js';
 
-export function createNotesRouter(db, config) {
+export function createNotesRouter(db, config, notify) {
   const router = Router();
-  const controller = notesController(db);
+  const controller = notesController(db, notify);
   const authenticate = requireAuth(db, sessionCookies(config.NODE_ENV === 'production'));
 
   router.use((_req, res, next) => {
@@ -17,6 +17,8 @@ export function createNotesRouter(db, config) {
   router.use(requireAppOrigin(config.APP_ORIGIN), cookieParser(), authenticate);
   router.get('/', controller.list);
   router.post('/', requireCsrf, controller.create);
+  router.get('/export', controller.export);
+  router.post('/import', requireCsrf, controller.import);
   router.get('/:id', controller.read);
   router.patch('/:id', requireCsrf, controller.update);
   router.delete('/:id', requireCsrf, controller.delete);

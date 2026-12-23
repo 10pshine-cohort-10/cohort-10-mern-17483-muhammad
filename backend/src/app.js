@@ -21,21 +21,22 @@ function databaseUnavailable(res) {
   });
 }
 
-export function createApp({ db, authConfig, logger = createLogger(), isReady = () => true } = {}) {
+export function createApp({ db, authConfig, realtime, logger = createLogger(), isReady = () => true } = {}) {
   const app = express();
   const production = authConfig?.NODE_ENV === 'production';
 
   app.disable('x-powered-by');
   app.set('trust proxy', authConfig?.TRUST_PROXY?.length ? authConfig.TRUST_PROXY : false);
   app.use(requestLogger(logger));
-  app.use(securityHeaders(production));
+  app.use(securityHeaders(production && authConfig.APP_ORIGIN));
   app.get('/api/health', (req, res) => isReady() ? health(req, res) : databaseUnavailable(res));
+  app.post('/api/notes/import', express.json({ limit: '1mb', inflate: false }));
   app.use('/api', express.json({ limit: '100kb', inflate: false }));
   if (db) {
     const databaseRoutes = ['/api/auth', '/api/notes'];
     app.use(databaseRoutes, (_req, res, next) => isReady() ? next() : databaseUnavailable(res));
-    app.use('/api/auth', createAuthRouter(db, authConfig));
-    app.use('/api/notes', createNotesRouter(db, authConfig));
+    app.use('/api/auth', createAuthRouter(db, authConfig, realtime?.disconnectSession));
+    app.use('/api/notes', createNotesRouter(db, authConfig, realtime?.notify));
     app.use(databaseRoutes, (error, _req, res, next) => {
       const connectionError = error instanceof mongo.MongoNetworkError
         || error instanceof mongo.MongoServerSelectionError
