@@ -2,6 +2,7 @@ import { readDatabaseEnv } from '../config/env.js';
 import { connectDatabase } from './connect.js';
 
 export async function initializeIndexes(db) {
+  await db.models.ImportReceipt.createCollection();
   for (const model of Object.values(db.models)) {
     await model.createIndexes();
   }

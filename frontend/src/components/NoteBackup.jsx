@@ -22,7 +22,7 @@ export default function NoteBackup({ onImported }) {
       if (data?.version !== 1 || !Array.isArray(data.notes) || data.notes.length > 100) {
         throw new Error('Choose a version 1 backup with at most 100 notes.');
       }
-      setArchive(data);
+      setArchive({ data, key: crypto.randomUUID() });
     } catch (failure) {
       setError(failure instanceof SyntaxError ? 'The backup is not valid JSON.' : failure.message);
     } finally {
@@ -53,7 +53,7 @@ export default function NoteBackup({ onImported }) {
     setPending('importing');
     setError('');
     try {
-      const { count } = await importNotes(archive);
+      const { count } = await importNotes(archive.data, archive.key);
       setArchive(null);
       setMessage(`Imported ${count} ${count === 1 ? 'note' : 'notes'}.`);
       onImported();
@@ -81,7 +81,7 @@ export default function NoteBackup({ onImported }) {
       {archive && (
         <ConfirmDialog title="Import notes?" confirmLabel="Import notes" busy={pending === 'importing'} busyLabel="Importing…"
           error={error} onCancel={() => { setArchive(null); setError(''); }} onConfirm={confirmImport}>
-          This backup contains {archive.notes.length} {archive.notes.length === 1 ? 'note' : 'notes'}. Existing notes will stay in place.
+          This backup contains {archive.data.notes.length} {archive.data.notes.length === 1 ? 'note' : 'notes'}. Existing notes will stay in place.
         </ConfirmDialog>
       )}
     </details>

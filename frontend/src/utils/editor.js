@@ -6,7 +6,7 @@ export function safeLink(value) {
   if (!/^https?:\/\//i.test(value) || value.length > 2048 || /[\u0000-\u0020\u007f]/.test(value)) return false;
   try {
     const url = new URL(value);
-    return !url.username && !url.password;
+    return url.href.length <= 2048 && !url.username && !url.password;
   } catch {
     return false;
   }

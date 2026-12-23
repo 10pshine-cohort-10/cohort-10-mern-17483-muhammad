@@ -2,6 +2,15 @@ import { z } from 'zod';
 import { AppError } from '../utils/errors.js';
 import { normalizeEditorContent } from '../utils/editor-content.js';
 
+export const noteBodyLimit = 100 * 1024;
+
+export function requireEditableNoteSize({ title, contentJson }) {
+  const update = { title, contentJson, status: 'archived', version: Number.MAX_SAFE_INTEGER - 1 };
+  if (Buffer.byteLength(JSON.stringify(update)) > noteBodyLimit) {
+    throw new AppError(413, 'NOTE_TOO_LARGE', 'The note is too large to save. Shorten its content and try again.');
+  }
+}
+
 const status = z.enum(['active', 'archived']);
 const title = z.string().trim().min(1).max(200);
 const content = z.unknown().transform((value, context) => {

@@ -15,6 +15,13 @@ export function createNotesRouter(db, config, notify) {
     next();
   });
   router.use(requireAppOrigin(config.APP_ORIGIN), cookieParser(), authenticate);
+  router.use((req, res, next) => {
+    // Browser reads bind the shared cookie to the session known by this tab.
+    if (['GET', 'HEAD'].includes(req.method) && req.get('X-CSRF-Token') !== undefined) {
+      return requireCsrf(req, res, next);
+    }
+    return next();
+  });
   router.get('/', controller.list);
   router.post('/', requireCsrf, controller.create);
   router.get('/export', controller.export);

@@ -36,6 +36,7 @@ export default function EditorToolbar({ editor, disabled }) {
   }
 
   function applyLink() {
+    if (disabled) return;
     const href = link.trim();
     if (!safeLink(href)) {
       setInvalidLink(true);
@@ -83,6 +84,7 @@ export default function EditorToolbar({ editor, disabled }) {
               type="text"
               inputMode="url"
               value={link}
+              disabled={disabled}
               aria-invalid={invalidLink}
               aria-describedby={invalidLink ? `${linkId}-error` : undefined}
               onChange={(event) => setLink(event.target.value)}

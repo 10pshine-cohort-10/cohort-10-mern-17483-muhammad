@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import App from '../src/App.jsx';
+import { apiRequest } from '../src/api/client.js';
 import { AuthProvider } from '../src/auth/AuthProvider.jsx';
 
 jest.setTimeout(15_000);
@@ -83,6 +84,39 @@ it('recovers from a profile failure and redirects when a protected request detec
   expect(await screen.findByText('Your session ended. Sign in again to continue.')).toBeVisible();
 });
 
+it('reconciles an account switch and ignores a delayed expiry from the previous session', async () => {
+  const previousChannel = globalThis.BroadcastChannel;
+  const channel = { addEventListener: jest.fn(), close: jest.fn() };
+  globalThis.BroadcastChannel = jest.fn(() => channel);
+  const nextProfile = { user: { email: 'writer@example.test', displayName: 'Writer' }, csrfToken: 'writer-csrf' };
+  let currentProfile = profile;
+  let finishRequest;
+  let unmount;
+  try {
+    ({ unmount } = show('/dashboard', (url, options) => {
+      if (url === '/api/auth/me') return reply(200, currentProfile);
+      expect(options.headers['X-CSRF-Token']).toBe(currentProfile.csrfToken);
+      if (url === '/api/notes/export') return new Promise((resolve) => { finishRequest = resolve; });
+      return list([{ ...note, title: currentProfile === profile ? 'Old account note' : 'New account note' }]);
+    }));
+    await screen.findByText('Old account note');
+    const expiredRequest = expect(apiRequest('/notes/export')).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    currentProfile = nextProfile;
+    act(() => channel.addEventListener.mock.calls[0][1]());
+    await screen.findByText('New account note');
+    expect(screen.queryByText('Old account note')).toBeNull();
+    await act(async () => {
+      finishRequest(reply(401, 'Session required.', 'AUTHENTICATION_REQUIRED'));
+      await expiredRequest;
+    });
+    expect(screen.getByText('New account note')).toBeVisible();
+    expect(within(screen.getByRole('banner')).getByText('Writer')).toBeVisible();
+  } finally {
+    unmount?.();
+    globalThis.BroadcastChannel = previousChannel;
+  }
+});
+
 it('paginates results, resets the page on filters, and refreshes on a live event', async () => {
   const { input, unmount } = show('/dashboard?page=2', (url) => {
     if (url === '/api/auth/me') return reply(200, profile);
@@ -107,6 +141,50 @@ it('paginates results, resets the page on filters, and refreshes on a live event
   unmount();
   expect(mockSocket.off).toHaveBeenCalledWith('notes:changed', refresh);
   expect(mockSocket.disconnect).toHaveBeenCalled();
+});
+
+it('reopens realtime after a server disconnect and stops after an authentication error', async () => {
+  const { unmount } = show('/dashboard', (url) => (
+    url === '/api/auth/me' ? reply(200, profile) : list([note])
+  ));
+  await screen.findByText(note.title);
+  const handler = (event) => mockSocket.on.mock.calls.find(([name]) => name === event)[1];
+  jest.useFakeTimers();
+  try {
+    act(() => handler('disconnect')('io server disconnect'));
+    act(() => jest.advanceTimersByTime(500));
+    expect(mockSocket.connect).toHaveBeenCalledTimes(2);
+    act(() => handler('connect_error')({ data: { code: 'AUTHENTICATION_REQUIRED' } }));
+    act(() => jest.advanceTimersByTime(30_000));
+    expect(mockSocket.connect).toHaveBeenCalledTimes(2);
+  } finally {
+    unmount();
+    jest.useRealTimers();
+  }
+});
+
+it('saves formatted content typed in the editor', async () => {
+  const { input } = show('/notes/new', (url, options) => {
+    if (url === '/api/auth/me') return reply(200, profile);
+    if (url === '/api/notes' && options.method === 'POST') {
+      expect(JSON.parse(options.body)).toMatchObject({
+        title: 'Formatted note',
+        contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [
+          { type: 'text', text: 'Bold text', marks: [{ type: 'bold' }] },
+        ] }] },
+      });
+      return reply(201, note);
+    }
+    return list([]);
+  });
+  const editor = await screen.findByRole('textbox', { name: 'Note content' });
+  await input.type(screen.getByRole('textbox', { name: 'Title' }), 'Formatted note');
+  act(() => editor.focus());
+  await input.click(screen.getByRole('button', { name: 'Bold' }));
+  await waitFor(() => expect(editor).toHaveFocus());
+  await input.keyboard('Bold text');
+  await input.click(screen.getByRole('button', { name: 'Save note' }));
+  await screen.findByRole('heading', { name: 'My notes' });
 });
 
 it('preserves a stale draft until reload, then confirms deletion', async () => {
@@ -137,12 +215,14 @@ it('preserves a stale draft until reload, then confirms deletion', async () => {
 
 it('previews a backup before uploading it', async () => {
   const archive = { version: 1, notes: [{ title: note.title, status: note.status, contentJson }] };
+  const keys = [];
   const { input } = show('/dashboard', (url, options) => {
     if (url === '/api/auth/me') return reply(200, profile);
     if (url === '/api/notes/import') {
       expect(JSON.parse(options.body)).toEqual(archive);
       expect(options.headers['X-CSRF-Token']).toBe(profile.csrfToken);
-      return reply(201, { count: 1 });
+      keys.push(options.headers['Idempotency-Key']);
+      return keys.length === 1 ? Promise.reject(new Error('Connection lost')) : reply(201, { count: 1 });
     }
     return list([]);
   });
@@ -153,5 +233,9 @@ it('previews a backup before uploading it', async () => {
   expect(dialog).toHaveTextContent('This backup contains 1 note.');
   expect(fetch.mock.calls.some(([url]) => url === '/api/notes/import')).toBe(false);
   await input.click(within(dialog).getByRole('button', { name: 'Import notes' }));
+  await screen.findByText('Could not reach the server. Try again.');
+  await input.click(within(dialog).getByRole('button', { name: 'Import notes' }));
   expect(await screen.findByText('Imported 1 note.')).toBeVisible();
+  expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/i);
+  expect(keys[1]).toBe(keys[0]);
 });

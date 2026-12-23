@@ -8,6 +8,7 @@ import { securityHeaders } from './middleware/security.js';
 import { createAuthRouter } from './routes/auth.js';
 import { health } from './routes/health.js';
 import { createNotesRouter } from './routes/notes.js';
+import { noteBodyLimit } from './validators/note.js';
 
 const frontend = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
 
@@ -31,7 +32,7 @@ export function createApp({ db, authConfig, realtime, logger = createLogger(), i
   app.use(securityHeaders(production && authConfig.APP_ORIGIN));
   app.get('/api/health', (req, res) => isReady() ? health(req, res) : databaseUnavailable(res));
   app.post('/api/notes/import', express.json({ limit: '1mb', inflate: false }));
-  app.use('/api', express.json({ limit: '100kb', inflate: false }));
+  app.use('/api', express.json({ limit: noteBodyLimit, inflate: false }));
   if (db) {
     const databaseRoutes = ['/api/auth', '/api/notes'];
     app.use(databaseRoutes, (_req, res, next) => isReady() ? next() : databaseUnavailable(res));

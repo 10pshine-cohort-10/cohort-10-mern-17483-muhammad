@@ -11,8 +11,8 @@ export async function exportNotes() {
   return (await apiRequest('/notes/export')).data;
 }
 
-export async function importNotes(archive) {
-  return (await apiRequest('/notes/import', { method: 'POST', body: archive })).data;
+export async function importNotes(archive, idempotencyKey) {
+  return (await apiRequest('/notes/import', { method: 'POST', body: archive, idempotencyKey })).data;
 }
 
 export async function getNote(id, signal) {

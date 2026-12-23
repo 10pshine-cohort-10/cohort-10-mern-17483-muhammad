@@ -28,7 +28,8 @@ function safeMark(mark) {
     && /^https?:\/\//i.test(href) && !/[\u0000-\u0020\u007f]/.test(href)
     ? URL.parse(href)
     : null;
-  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) invalid();
+  if (!url || url.href.length > 2048 || !['http:', 'https:'].includes(url.protocol)
+    || url.username || url.password) invalid();
   return { type: 'link', attrs: { href: url.href } };
 }
 

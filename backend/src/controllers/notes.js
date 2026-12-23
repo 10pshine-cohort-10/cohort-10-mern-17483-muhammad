@@ -36,8 +36,8 @@ export function notesController(db, notify = () => {}) {
       return res.json({ data: archive });
     },
     async import(req, res) {
-      const count = await importNotes(db, req.auth.userId, req.body);
-      if (count) notify(req.auth.userId, { action: 'import' });
+      const { count, inserted } = await importNotes(db, req.auth.userId, req.body, req.get('Idempotency-Key'));
+      if (inserted) notify(req.auth.userId, { action: 'import' });
       req.log.info({ event: 'notes.import', userId: req.auth.userId, count }, 'Notes imported');
       return res.status(201).json({ data: { count } });
     },

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { Writable } from 'node:stream';
@@ -63,10 +64,11 @@ describe('Final notes workflow', function () {
     };
   }
 
-  function connect(cookie, requestOrigin = origin) {
+  function connect(cookie, requestOrigin = origin, csrfToken) {
     const socket = io(base, {
       transports: ['websocket'], reconnection: false, autoConnect: false,
       extraHeaders: { Origin: requestOrigin, Cookie: cookie },
+      auth: { csrfToken },
     });
     sockets.push(socket);
     return socket;
@@ -98,11 +100,83 @@ describe('Final notes workflow', function () {
       .send({ version: 1, notes: [], extra: 'x'.repeat(1024 * 1024) }).expect(413);
   });
 
+  it('rejects notes reads when the shared cookie and the tab session differ', async function () {
+    this.timeout(8_000);
+    const first = await account('first-tab@example.test');
+    const second = await account('second-tab@example.test');
+    const created = await second.agent.post('/api/notes').set(second.headers)
+      .send({ title: 'Second account', contentJson }).expect(201);
+    for (const path of ['/api/notes', '/api/notes/export', '/api/notes/' + created.body.data.id]) {
+      const response = await second.agent.get(path).set(first.headers).expect(403);
+      assert.equal(response.body.error.code, 'INVALID_CSRF_TOKEN');
+      assert.equal(response.body.data, undefined);
+      await second.agent.get(path).set(second.headers).expect(200);
+    }
+    const staleTab = connect(second.cookie, origin, first.headers['X-CSRF-Token']);
+    const refusal = once(staleTab, 'connect_error');
+    staleTab.connect();
+    const [error] = await refusal;
+    assert.equal(error.data.code, 'INVALID_CSRF_TOKEN');
+    staleTab.disconnect();
+  });
+
+  it('exports links that reimport successfully and rejects unsaveable documents', async function () {
+    this.timeout(8_000);
+    const { agent, headers } = await account('backup-links@example.test');
+    const linkNote = (length) => ({
+      title: 'Linked note',
+      contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{
+        type: 'text', text: 'Link', marks: [{ type: 'link', attrs: { href: 'https://example.test/' + 'é'.repeat(length) } }],
+      }] }] },
+    });
+    const saved = await agent.post('/api/notes').set(headers).send(linkNote(337)).expect(201);
+    await agent.post('/api/notes').set(headers).send(linkNote(338)).expect(400);
+    const backup = (await agent.get('/api/notes/export').expect(200)).body.data;
+    assert.equal(backup.notes[0].contentJson.content[0].content[0].marks[0].attrs.href.length, 2043);
+    await agent.post('/api/notes/import').set(headers).send(backup).expect(201, { data: { count: 1 } });
+
+    const oversized = {
+      title: 'Oversized note',
+      contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x'.repeat(102_400) }] }] },
+    };
+    const rejected = await agent.post('/api/notes/import').set(headers)
+      .send({ version: 1, notes: [backup.notes[0], oversized] }).expect(413);
+    assert.equal(rejected.body.error.code, 'NOTE_TOO_LARGE');
+    const after = await agent.get('/api/notes').expect(200);
+    assert.equal(after.body.data.length, 2);
+
+    const legacy = linkNote(338).contentJson;
+    const attrs = legacy.content[0].content[0].marks[0].attrs;
+    attrs.href = new URL(attrs.href).href;
+    await fixture.db.models.Note.updateOne({ _id: saved.body.data.id }, { $set: { contentJson: legacy } });
+    const refused = await agent.get('/api/notes/export').expect(409);
+    assert.equal(refused.body.error.code, 'BACKUP_NOTE_INVALID');
+  });
+
+  it('replays a completed import without inserting another batch or notifying tabs again', async function () {
+    this.timeout(8_000);
+    const { agent, headers } = await account('retry-import@example.test');
+    const key = randomUUID();
+    const archive = { version: 1, notes: [{ title: 'Import once', contentJson }] };
+    const retry = (data = archive) => agent.post('/api/notes/import').set(headers).set('Idempotency-Key', key).send(data);
+    const notifications = publish.callCount;
+    await Promise.all([retry().expect(201), retry().expect(201)]);
+    await retry().expect(201, { data: { count: 1 } });
+    const changed = await retry({ version: 1, notes: [] }).expect(409);
+    assert.equal(changed.body.error.code, 'IMPORT_KEY_CONFLICT');
+    assert.equal((await agent.get('/api/notes').expect(200)).body.data.length, 1);
+    assert.equal(publish.callCount, notifications + 1);
+
+    const other = await account('other-import@example.test');
+    await other.agent.post('/api/notes/import').set(other.headers).set('Idempotency-Key', key).send(archive).expect(201);
+    assert.equal((await other.agent.get('/api/notes').expect(200)).body.data.length, 1);
+  });
+
   it('notifies the owner’s tabs and disconnects the revoked session', async function () {
     this.timeout(8_000);
     const alice = await account('alice-live@example.test');
     const bob = await account('bob-live@example.test');
-    const ownerSockets = [connect(alice.cookie), connect(alice.cookie)];
+    const ownerSockets = Array.from({ length: 2 }, () => connect(alice.cookie, origin, alice.headers['X-CSRF-Token']));
     const foreignSocket = connect(bob.cookie);
     const disallowed = connect(alice.cookie, 'https://other.example');
     const unauthenticated = connect('');

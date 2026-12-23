@@ -23,7 +23,7 @@ Set the backend environment on the host. See [database setup](database.md) for t
 
 Keep the Express listener private to the proxy. Configure the proxy to set forwarding headers from the connection and discard client-supplied forwarding values. Forward WebSocket upgrades on `/socket.io/`. Use one backend instance for live updates and auth rate limits unless a shared Socket.IO adapter and shared rate-limit store are configured.
 
-Create the MongoDB indexes before starting the app.
+Create the MongoDB indexes and the import receipt collection before starting the app.
 
 ```powershell
 npm.cmd --prefix backend run db:indexes

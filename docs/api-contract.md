@@ -27,7 +27,7 @@ Send the exact configured `APP_ORIGIN` as the Origin on auth writes. The cookie 
 
 ## Notes
 
-All notes routes require a session cookie. Writes also require the configured `Origin` and the `X-CSRF-Token` from login or `me`.
+All notes routes require a session cookie. Writes also require the configured `Origin` and the `X-CSRF-Token` from login or `me`. The browser sends this header on reads as well. When supplied, the token must match the session so a tab with an older session cannot read the account currently represented by the shared cookie.
 
 | Method and path | Request | Successful response |
 | --- | --- | --- |
@@ -69,10 +69,13 @@ If request parsing succeeds and no route matches, the API returns HTTP 404 with 
 | 404 | `NOTE_NOT_FOUND` | The note is missing or belongs to another account. |
 | 409 | `EMAIL_CONFLICT` | The email is already registered. |
 | 409 | `NOTE_VERSION_CONFLICT` | The supplied version is stale. Reload the note before editing. |
-| 413 | `PAYLOAD_TOO_LARGE` | The JSON body exceeds 100 KiB. |
+| 409 | `BACKUP_NOTE_INVALID` | A saved note must be corrected before a restorable backup can be exported. |
+| 409 | `IMPORT_KEY_CONFLICT` | The same import key was used with different content. |
+| 413 | `PAYLOAD_TOO_LARGE` | The JSON body exceeds the route limit. |
+| 413 | `NOTE_TOO_LARGE` | The normalized note exceeds the editor's save limit. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | The JSON charset or content encoding is unsupported. |
 | 429 | `AUTH_RATE_LIMIT` | Too many registration or login attempts from the same client IP. |
 | 500 | `INTERNAL_ERROR` | An unexpected failure occurred. |
 | 503 | `SERVICE_UNAVAILABLE` | The database connection is unavailable. |
 
-Backups use `{ "version": 1, "notes": [...] }`. Each note contains only its title, status, and editor document. The limit is 100 notes or 1 MiB for either direction. Import validates the full archive and inserts new notes atomically. Other API JSON bodies use the 100 KiB limit.
+Backups use `{ "version": 1, "notes": [...] }`. Each note contains only its title, status, and editor document. The limit is 100 notes or 1 MiB for either direction, and each note must fit in an ordinary 100 KiB save request. Import validates the full archive and inserts new notes atomically. Send a UUIDv4 in `Idempotency-Key` and reuse it when retrying the same import to receive the original count without duplicating notes. The browser keeps the same key when retrying from the confirmation dialog.
