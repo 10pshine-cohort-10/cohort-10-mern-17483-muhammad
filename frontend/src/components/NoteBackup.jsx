@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { getCsrfToken } from '../api/client.js';
 import { exportNotes, importNotes } from '../api/notes.js';
+import { forgetImport, importStorageKey, rememberImport } from '../utils/import-retry.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Feedback from './Feedback.jsx';
 
-export default function NoteBackup({ onImported }) {
+export default function NoteBackup({ userId, onImported }) {
   const [archive, setArchive] = useState(null);
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
@@ -22,7 +24,7 @@ export default function NoteBackup({ onImported }) {
       if (data?.version !== 1 || !Array.isArray(data.notes) || data.notes.length > 100) {
         throw new Error('Choose a version 1 backup with at most 100 notes.');
       }
-      setArchive({ data, key: crypto.randomUUID() });
+      setArchive({ data, storageKey: await importStorageKey(userId, data), key: crypto.randomUUID() });
     } catch (failure) {
       setError(failure instanceof SyntaxError ? 'The backup is not valid JSON.' : failure.message);
     } finally {
@@ -50,10 +52,15 @@ export default function NoteBackup({ onImported }) {
   }
 
   async function confirmImport() {
+    const token = getCsrfToken();
     setPending('importing');
     setError('');
     try {
-      const { count } = await importNotes(archive.data, archive.key);
+      const key = await rememberImport(archive.storageKey, archive.key);
+      if (token !== getCsrfToken()) return;
+      setArchive({ ...archive, key });
+      const { count } = await importNotes(archive.data, key);
+      await forgetImport(archive.storageKey, key);
       setArchive(null);
       setMessage(`Imported ${count} ${count === 1 ? 'note' : 'notes'}.`);
       onImported();

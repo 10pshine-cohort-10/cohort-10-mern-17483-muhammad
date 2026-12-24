@@ -27,12 +27,16 @@ describe('Final notes workflow', function () {
   let realtime;
   let base;
   let publish;
-  const sockets = [];
+  let sockets;
 
   before(async function () {
     this.timeout(180_000);
     fixture = await startTestDatabase();
     await initializeIndexes(fixture.db);
+  });
+
+  beforeEach(async () => {
+    sockets = [];
     const logger = createLogger(new Writable({ write(_chunk, _encoding, next) { next(); } }));
     const authConfig = { NODE_ENV: 'test', APP_ORIGIN: origin, SESSION_TTL_MINUTES: 60 };
     realtime = createRealtime(fixture.db, authConfig, logger);
@@ -44,11 +48,14 @@ describe('Final notes workflow', function () {
     base = 'http://127.0.0.1:' + server.address().port;
   });
 
-  after(async function () {
-    this.timeout(30_000);
-    sockets.forEach((socket) => socket.disconnect());
+  afterEach(async () => {
+    sockets?.forEach((socket) => socket.disconnect());
     realtime?.close();
     if (server?.listening) await new Promise((resolve) => server.close(resolve));
+  });
+
+  after(async function () {
+    this.timeout(30_000);
     await fixture?.close();
   });
 
@@ -153,6 +160,53 @@ describe('Final notes workflow', function () {
     assert.equal(refused.body.error.code, 'BACKUP_NOTE_INVALID');
   });
 
+  it('checks import authorization before parsing the archive', async function () {
+    this.timeout(8_000);
+    const visitor = request(server);
+    const { agent, headers } = await account('import-auth@example.test');
+    const sendInvalid = (client) => client.post('/api/notes/import').type('json').send('{');
+    await sendInvalid(visitor).set('Origin', origin).expect(401);
+    await sendInvalid(agent).set('Origin', 'https://invalid.example').expect(403);
+    await sendInvalid(agent).set('Origin', origin).expect(403)
+      .expect(({ body }) => assert.equal(body.error.code, 'INVALID_CSRF_TOKEN'));
+    await sendInvalid(agent).set(headers).expect(400)
+      .expect(({ body }) => assert.equal(body.error.code, 'INVALID_JSON'));
+  });
+
+  it('checks the normalized full note size on create and update', async function () {
+    this.timeout(8_000);
+    const { agent, headers } = await account('note-limits@example.test');
+    const linkedContent = (count) => ({
+      type: 'doc', content: [{ type: 'paragraph', content: Array.from({ length: count }, () => ({
+        type: 'text', text: 'Reference', marks: [{ type: 'link', attrs: { href: 'https://example.test/' + 'é'.repeat(337) } }],
+      })) }],
+    });
+    const large = { title: 'Expanded links', contentJson: linkedContent(50) };
+    assert.ok(Buffer.byteLength(JSON.stringify(large)) < 100 * 1024);
+    const rejected = ({ body }) => assert.equal(body.error.code, 'NOTE_TOO_LARGE');
+    await agent.post('/api/notes').set(headers).send(large).expect(413).expect(rejected);
+    assert.equal((await agent.get('/api/notes').expect(200)).body.data.length, 0);
+
+    const belowLimit = { ...large, contentJson: linkedContent(47) };
+    const created = await agent.post('/api/notes').set(headers).send(belowLimit).expect(201);
+    const path = '/api/notes/' + created.body.data.id;
+    await agent.patch(path).set(headers).send({ contentJson: large.contentJson, version: 0 }).expect(413).expect(rejected);
+    const read = await agent.get(path).expect(200);
+    assert.equal(read.body.data.version, 0);
+    assert.equal(read.body.data.contentJson.content[0].content.length, 47);
+
+    const text = { type: 'text', text: '' };
+    const long = { title: 'A', contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [text] }] } };
+    const overhead = Buffer.byteLength(JSON.stringify({ ...long, status: 'archived', version: Number.MAX_SAFE_INTEGER - 1 }));
+    text.text = 'x'.repeat(100 * 1024 - overhead - 32);
+    await agent.patch(path).set(headers).send({ ...long, version: 0 }).expect(200);
+    await agent.patch(path).set(headers).send({ title: 'T'.repeat(60), version: 1 }).expect(413).expect(rejected);
+    const unchanged = await agent.get(path).expect(200);
+    assert.equal(unchanged.body.data.title, long.title);
+    assert.equal(unchanged.body.data.version, 1);
+    await agent.patch(path).set(headers).send({ title: 'A shorter title', version: 1 }).expect(200);
+  });
+
   it('replays a completed import without inserting another batch or notifying tabs again', async function () {
     this.timeout(8_000);
     const { agent, headers } = await account('retry-import@example.test');
@@ -170,6 +224,29 @@ describe('Final notes workflow', function () {
     const other = await account('other-import@example.test');
     await other.agent.post('/api/notes/import').set(other.headers).set('Idempotency-Key', key).send(archive).expect(201);
     assert.equal((await other.agent.get('/api/notes').expect(200)).body.data.length, 1);
+  });
+
+  it('rolls back the receipt when note insertion fails and allows the import to retry', async function () {
+    this.timeout(8_000);
+    const { agent, headers } = await account('import-rollback@example.test');
+    const key = randomUUID();
+    const archive = { version: 1, notes: [{ title: 'Retry after rollback', contentJson }] };
+    const retry = () => agent.post('/api/notes/import').set(headers).set('Idempotency-Key', key).send(archive);
+    const receipts = await fixture.db.models.ImportReceipt.countDocuments();
+    const notifications = publish.callCount;
+    const insert = sinon.stub(fixture.db.models.Note, 'insertMany').rejects(new Error('Test insertion failure'));
+    try {
+      await retry().expect(500);
+    } finally {
+      insert.restore();
+    }
+    assert.equal(await fixture.db.models.ImportReceipt.countDocuments(), receipts);
+    assert.equal((await agent.get('/api/notes').expect(200)).body.data.length, 0);
+    assert.equal(publish.callCount, notifications);
+    await retry().expect(201, { data: { count: 1 } });
+    assert.equal(await fixture.db.models.ImportReceipt.countDocuments(), receipts + 1);
+    assert.equal((await agent.get('/api/notes').expect(200)).body.data.length, 1);
+    assert.equal(publish.callCount, notifications + 1);
   });
 
   it('notifies the owner’s tabs and disconnects the revoked session', async function () {

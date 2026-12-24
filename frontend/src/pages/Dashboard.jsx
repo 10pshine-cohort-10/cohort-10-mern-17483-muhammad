@@ -79,7 +79,7 @@ export default function Dashboard() {
           />
         </>
       )}
-      <NoteBackup onImported={retry} />
+      <NoteBackup userId={user.id} onImported={retry} />
       <details className="notes-profile">
         <summary>Account</summary>
         <dl className="profile">

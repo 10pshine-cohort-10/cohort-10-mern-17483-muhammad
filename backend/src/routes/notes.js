@@ -1,9 +1,13 @@
 import cookieParser from 'cookie-parser';
-import { Router } from 'express';
+import { json, Router } from 'express';
 import { notesController } from '../controllers/notes.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireAppOrigin, requireCsrf } from '../middleware/csrf.js';
 import { sessionCookies } from '../utils/session.js';
+import { noteBodyLimit } from '../validators/note.js';
+
+const noteJson = json({ limit: noteBodyLimit, inflate: false });
+const backupJson = json({ limit: '1mb', inflate: false });
 
 export function createNotesRouter(db, config, notify) {
   const router = Router();
@@ -23,11 +27,11 @@ export function createNotesRouter(db, config, notify) {
     return next();
   });
   router.get('/', controller.list);
-  router.post('/', requireCsrf, controller.create);
+  router.post('/', requireCsrf, noteJson, controller.create);
   router.get('/export', controller.export);
-  router.post('/import', requireCsrf, controller.import);
+  router.post('/import', requireCsrf, backupJson, controller.import);
   router.get('/:id', controller.read);
-  router.patch('/:id', requireCsrf, controller.update);
+  router.patch('/:id', requireCsrf, noteJson, controller.update);
   router.delete('/:id', requireCsrf, controller.delete);
   return router;
 }

@@ -10,7 +10,7 @@ jest.setTimeout(15_000);
 const mockSocket = { on: jest.fn(), off: jest.fn(), connect: jest.fn(), disconnect: jest.fn() };
 jest.mock('socket.io-client', () => ({ io: () => mockSocket }));
 
-const user = { email: 'reader@example.test', displayName: 'Reader' };
+const user = { id: 'reader', email: 'reader@example.test', displayName: 'Reader' };
 const profile = { user, csrfToken: 'fixture-csrf' };
 const contentJson = { type: 'doc', content: [{ type: 'paragraph' }] };
 const note = {
@@ -37,6 +37,7 @@ function show(path, receive) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  localStorage.clear();
 });
 
 it('redirects a visitor, registers an account, signs in, and sends CSRF when signing out', async () => {
@@ -48,7 +49,7 @@ it('redirects a visitor, registers an account, signs in, and sends CSRF when sig
       if (!signedIn) return reply(401, 'Credentials did not match.', 'INVALID_CREDENTIALS');
       return reply(200, profile);
     }
-    if (url === '/api/auth/logout') {
+    if (url === '/api/auth/logout?keepCookie=1') {
       expect(options.headers['X-CSRF-Token']).toBe(profile.csrfToken);
       return reply(204);
     }
@@ -155,12 +156,26 @@ it('reopens realtime after a server disconnect and stops after an authentication
     act(() => jest.advanceTimersByTime(500));
     expect(mockSocket.connect).toHaveBeenCalledTimes(2);
     act(() => handler('connect_error')({ data: { code: 'AUTHENTICATION_REQUIRED' } }));
+    act(() => window.dispatchEvent(new Event('online')));
     act(() => jest.advanceTimersByTime(30_000));
     expect(mockSocket.connect).toHaveBeenCalledTimes(2);
   } finally {
     unmount();
     jest.useRealTimers();
   }
+});
+
+it('retries the socket when the browser comes back online', async () => {
+  const { unmount } = show('/dashboard', (url) => (
+    url === '/api/auth/me' ? reply(200, profile) : list([note])
+  ));
+  await screen.findByText(note.title);
+  expect(mockSocket.connect).toHaveBeenCalledTimes(1);
+  act(() => window.dispatchEvent(new Event('online')));
+  expect(mockSocket.connect).toHaveBeenCalledTimes(2);
+  unmount();
+  act(() => window.dispatchEvent(new Event('online')));
+  expect(mockSocket.connect).toHaveBeenCalledTimes(2);
 });
 
 it('saves formatted content typed in the editor', async () => {
@@ -216,7 +231,7 @@ it('preserves a stale draft until reload, then confirms deletion', async () => {
 it('previews a backup before uploading it', async () => {
   const archive = { version: 1, notes: [{ title: note.title, status: note.status, contentJson }] };
   const keys = [];
-  const { input } = show('/dashboard', (url, options) => {
+  const receive = (url, options) => {
     if (url === '/api/auth/me') return reply(200, profile);
     if (url === '/api/notes/import') {
       expect(JSON.parse(options.body)).toEqual(archive);
@@ -225,17 +240,25 @@ it('previews a backup before uploading it', async () => {
       return keys.length === 1 ? Promise.reject(new Error('Connection lost')) : reply(201, { count: 1 });
     }
     return list([]);
-  });
-  await input.click(await screen.findByText('JSON backup'));
+  };
   const file = { size: 200, text: async () => JSON.stringify(archive) };
-  fireEvent.change(screen.getByLabelText('Import a backup'), { target: { files: [file] } });
-  const dialog = await screen.findByRole('dialog');
+  async function preview(input) {
+    await input.click(await screen.findByText('JSON backup'));
+    fireEvent.change(screen.getByLabelText('Import a backup'), { target: { files: [file] } });
+    return screen.findByRole('dialog');
+  }
+  const first = show('/dashboard', receive);
+  const dialog = await preview(first.input);
   expect(dialog).toHaveTextContent('This backup contains 1 note.');
   expect(fetch.mock.calls.some(([url]) => url === '/api/notes/import')).toBe(false);
-  await input.click(within(dialog).getByRole('button', { name: 'Import notes' }));
+  await first.input.click(within(dialog).getByRole('button', { name: 'Import notes' }));
   await screen.findByText('Could not reach the server. Try again.');
-  await input.click(within(dialog).getByRole('button', { name: 'Import notes' }));
+  first.unmount();
+  const reopened = show('/dashboard', receive);
+  const reopenedDialog = await preview(reopened.input);
+  await reopened.input.click(within(reopenedDialog).getByRole('button', { name: 'Import notes' }));
   expect(await screen.findByText('Imported 1 note.')).toBeVisible();
   expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/i);
   expect(keys[1]).toBe(keys[0]);
+  expect(localStorage.length).toBe(0);
 });

@@ -22,7 +22,7 @@ export function authController(db, cookies, ttlMinutes, disconnectSession = () =
     async logout(req, res) {
       await signOut(db, req.auth.tokenHash);
       disconnectSession(req.auth.tokenHash);
-      cookies.clear(res);
+      if (req.query.keepCookie !== '1') cookies.clear(res);
       req.log.info({ event: 'auth.logout', userId: req.auth.userId }, 'Session revoked');
       return res.status(204).end();
     },

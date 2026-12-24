@@ -95,4 +95,13 @@ describe('Session lifecycle', function () {
     await request(app).get('/api/auth/me').set('Cookie', cookie).expect(401);
     await request(app).get('/api/auth/me').expect(401);
   });
+
+  it('revokes the session without a cookie change when the browser cannot coordinate cookie writes', async () => {
+    const result = await login(app);
+    const cookie = cookieHeader(result);
+    const revoked = await request(app).post('/api/auth/logout?keepCookie=1')
+      .set({ Cookie: cookie, Origin: config.APP_ORIGIN, 'X-CSRF-Token': result.body.data.csrfToken }).expect(204);
+    assert.equal(revoked.headers['set-cookie'], undefined);
+    await request(app).get('/api/auth/me').set('Cookie', cookie).expect(401);
+  });
 });

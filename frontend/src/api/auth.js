@@ -12,6 +12,7 @@ export async function getProfile(signal) {
   return (await apiRequest('/auth/me', { signal, authenticated: false })).data;
 }
 
-export function logout() {
-  return apiRequest('/auth/logout', { method: 'POST' });
+export function logout({ keepCookie = false } = {}) {
+  const path = keepCookie ? '/auth/logout?keepCookie=1' : '/auth/logout';
+  return apiRequest(path, { method: 'POST' });
 }

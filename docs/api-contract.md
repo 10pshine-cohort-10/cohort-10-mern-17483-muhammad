@@ -25,6 +25,8 @@ The API generates a UUID per request and returns it in `X-Request-Id`. Error bod
 
 Send the exact configured `APP_ORIGIN` as the Origin on auth writes. The cookie is HttpOnly and SameSite=Lax. In production it is Secure and uses the `__Host-notes_session` name. Sessions expire after `SESSION_TTL_MINUTES` (default 1,440). The password hash and session token stay out of the JSON responses.
 
+The browser coordinates sign-in and sign-out across tabs with an origin-scoped lock. If the lock API is unavailable, it sends `keepCookie=1` on logout. Logout still revokes the session immediately. The response carries no cookie update that could overwrite a concurrent sign-in.
+
 ## Notes
 
 All notes routes require a session cookie. Writes also require the configured `Origin` and the `X-CSRF-Token` from login or `me`. The browser sends this header on reads as well. When supplied, the token must match the session so a tab with an older session cannot read the account currently represented by the shared cookie.
@@ -78,4 +80,4 @@ If request parsing succeeds and no route matches, the API returns HTTP 404 with 
 | 500 | `INTERNAL_ERROR` | An unexpected failure occurred. |
 | 503 | `SERVICE_UNAVAILABLE` | The database connection is unavailable. |
 
-Backups use `{ "version": 1, "notes": [...] }`. Each note contains only its title, status, and editor document. The limit is 100 notes or 1 MiB for either direction, and each note must fit in an ordinary 100 KiB save request. Import validates the full archive and inserts new notes atomically. Send a UUIDv4 in `Idempotency-Key` and reuse it when retrying the same import to receive the original count without duplicating notes. The browser keeps the same key when retrying from the confirmation dialog.
+Backups use `{ "version": 1, "notes": [...] }`. Each note contains only its title, status, and editor document. The limit is 100 notes or 1 MiB for either direction, and each note must fit in an ordinary 100 KiB save request. The import route checks the session, origin, and CSRF token before parsing the archive. Send a UUIDv4 in `Idempotency-Key` and reuse it when retrying the same import to receive the original count without duplicating notes. The browser saves the pending key and a backup fingerprint so the same account can retry after reload. It removes the pending record when the server confirms the import.

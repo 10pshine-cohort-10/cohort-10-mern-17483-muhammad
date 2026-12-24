@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import * as auth from '../api/auth.js';
-import { sessionChanged, sessionExpired, setCsrfToken } from '../api/client.js';
+import { getCsrfToken, sessionChanged, sessionExpired, setCsrfToken } from '../api/client.js';
+import { withBrowserLock } from '../utils/browser-lock.js';
 
 const AuthContext = createContext(null);
 const startingSession = { status: 'loading', user: null, message: '' };
+const sessionLock = 'notes:session-cookie';
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(startingSession);
@@ -55,18 +57,25 @@ export function AuthProvider({ children }) {
     };
   }, [retry, updateSession]);
 
-  async function signIn(credentials) {
-    const profile = await auth.login(credentials);
-    profileRequest.current?.abort();
-    updateSession(profile);
-    channel.current?.postMessage('changed');
+  function signIn(credentials) {
+    return withBrowserLock(sessionLock, async () => {
+      const profile = await auth.login(credentials);
+      profileRequest.current?.abort();
+      updateSession(profile);
+      channel.current?.postMessage('changed');
+    });
   }
 
-  async function signOut() {
-    await auth.logout();
-    profileRequest.current?.abort();
-    updateSession(null);
-    channel.current?.postMessage('changed');
+  function signOut() {
+    const token = getCsrfToken();
+    return withBrowserLock(sessionLock, async () => {
+      if (token !== getCsrfToken()) return;
+      // A revoked cookie is harmless. Keep it if this browser cannot coordinate cookie writes.
+      await auth.logout({ keepCookie: !navigator.locks });
+      profileRequest.current?.abort();
+      updateSession(null);
+      channel.current?.postMessage('changed');
+    });
   }
 
   return (

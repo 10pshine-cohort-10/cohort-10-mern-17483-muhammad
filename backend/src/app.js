@@ -11,6 +11,7 @@ import { createNotesRouter } from './routes/notes.js';
 import { noteBodyLimit } from './validators/note.js';
 
 const frontend = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
+const ordinaryJson = express.json({ limit: noteBodyLimit, inflate: false });
 
 function databaseUnavailable(res) {
   return res.set('Cache-Control', 'no-store').status(503).json({
@@ -31,12 +32,10 @@ export function createApp({ db, authConfig, realtime, logger = createLogger(), i
   app.use(requestLogger(logger));
   app.use(securityHeaders(production && authConfig.APP_ORIGIN));
   app.get('/api/health', (req, res) => isReady() ? health(req, res) : databaseUnavailable(res));
-  app.post('/api/notes/import', express.json({ limit: '1mb', inflate: false }));
-  app.use('/api', express.json({ limit: noteBodyLimit, inflate: false }));
   if (db) {
     const databaseRoutes = ['/api/auth', '/api/notes'];
     app.use(databaseRoutes, (_req, res, next) => isReady() ? next() : databaseUnavailable(res));
-    app.use('/api/auth', createAuthRouter(db, authConfig, realtime?.disconnectSession));
+    app.use('/api/auth', ordinaryJson, createAuthRouter(db, authConfig, realtime?.disconnectSession));
     app.use('/api/notes', createNotesRouter(db, authConfig, realtime?.notify));
     app.use(databaseRoutes, (error, _req, res, next) => {
       const connectionError = error instanceof mongo.MongoNetworkError
@@ -46,7 +45,7 @@ export function createApp({ db, authConfig, realtime, logger = createLogger(), i
       return next(error);
     });
   }
-  app.use('/api', notFound);
+  app.use('/api', ordinaryJson, notFound);
   if (production) {
     app.use('/assets', express.static(join(frontend, 'assets'), {
       immutable: true,
