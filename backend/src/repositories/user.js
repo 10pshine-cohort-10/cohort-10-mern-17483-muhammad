@@ -21,3 +21,7 @@ export async function createUser(db, { email, passwordHash, displayName }, sessi
 export function findUserForAuthentication(db, email) {
   return db.models.User.findOne({ email: normalizeEmail(email) }).select('+passwordHash').lean().exec();
 }
+
+export function findUserProfile(db, userId) {
+  return db.models.User.findById(userId).select('email displayName createdAt').lean().exec();
+}

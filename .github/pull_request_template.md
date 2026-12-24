@@ -2,7 +2,7 @@
 
 ## Changes and rationale
 
-## Changed files (maximum 20)
+## Changed files
 
 ## Tests run and results
 
