@@ -52,7 +52,9 @@ describe('Authentication endpoints', function () {
   });
 
   it('uses generic login failures and logs no submitted credentials or authentication tokens', async () => {
-    const incorrect = { email: 'first@example.test', password: 'wrong-test-password' };
+    const email = 'login-redaction@example.test';
+    await request(app).post('/api/auth/register').set('Origin', origin).send({ email, password }).expect(201);
+    const incorrect = { email, password: 'wrong-test-password' };
     const missing = { ...incorrect, email: 'missing@example.test' };
     const wrongPassword = await request(app).post('/api/auth/login').set('Origin', origin).send(incorrect).expect(401);
     const wrongUser = await request(app).post('/api/auth/login').set('Origin', origin).send(missing).expect(401);
@@ -62,14 +64,14 @@ describe('Authentication endpoints', function () {
     assert.equal(wrongPassword.headers['set-cookie'], undefined);
 
     const result = await request(app).post('/api/auth/login').set('Origin', origin)
-      .send({ email: 'first@example.test', password }).expect(200).expect('Cache-Control', 'no-store');
+      .send({ email, password }).expect(200).expect('Cache-Control', 'no-store');
     const cookie = result.headers['set-cookie'][0].split(';')[0];
     const cookieValue = cookie.split('=')[1];
     assert.equal(result.body.data.user.passwordHash, undefined);
     assert.equal(result.body.data.token, undefined);
     await request(app).get('/api/auth/me').set('Cookie', cookie).expect(200);
     const output = logs.join('');
-    for (const value of [password, incorrect.password, missing.email, 'first@example.test',
+    for (const value of [password, incorrect.password, missing.email, email,
       cookieValue, result.body.data.csrfToken]) {
       assert.ok(!output.includes(value), 'authentication input or token appeared in logs');
     }

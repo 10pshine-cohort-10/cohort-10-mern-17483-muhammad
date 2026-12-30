@@ -1,44 +1,44 @@
 # Notes App
 
-The Notes App backend provides an Express API with JSON request logs, a readiness endpoint, and a MongoDB persistence layer for users, sessions, and notes.
+A private notes workspace with an Express API, MongoDB Atlas, and a React editor. Sign in to create, format, archive, search, and back up your notes. Open the dashboard in a second tab to see updates to your account.
 
 ## Run locally
 
-Use Node.js 24 LTS or Node.js 22.21 or newer. From the project root, run these commands in PowerShell.
+Use Node.js 24 LTS or Node.js 22.21 or newer. From the repo root, install dependencies and create a local backend environment file.
+
+```powershell
+npm.cmd --prefix backend ci
+npm.cmd --prefix frontend ci
+if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+```
+
+Set `MONGODB_URI` and `MONGODB_DB` in `backend/.env` using the [Atlas setup guide](docs/database.md). Then run the backend.
 
 ```powershell
 Set-Location backend
-npm.cmd ci
-npm.cmd test
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-If you already have a local `.env`, keep it. Set the Atlas URI in `.env` using the [database setup guide](docs/database.md), then run these commands from `backend`.
-
-```powershell
 npm.cmd run db:indexes
 npm.cmd run dev
 ```
 
-In a second terminal, check the running API.
+In a separate terminal at the repo root, run the frontend.
 
 ```powershell
-curl.exe -i http://localhost:3000/api/health
-curl.exe -i http://localhost:3000/api/missing
+npm.cmd --prefix frontend run dev
 ```
 
-The health check returns HTTP 200. The missing route returns HTTP 404. Look for `X-Request-Id` in both responses and match it to `reqId` in the server logs. Use `npm.cmd start` to run without watch mode.
+Open [http://localhost:5173](http://localhost:5173) and create an account. The development frontend proxies API and WebSocket traffic to the backend on port 3000.
 
-## Configuration
+## Checks
 
-Environment variables take precedence over values in `backend/.env`. The test suite starts its own disposable MongoDB replica set.
+```powershell
+npm.cmd --prefix backend run coverage
+npm.cmd --prefix frontend run coverage
+npm.cmd --prefix frontend run build
+```
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `NODE_ENV` | `development` | Runtime mode. Also accepts `test` and `production`. |
-| `PORT` | `3000` | HTTP port from 1 to 65535. |
-| `APP_ORIGIN` | `http://localhost:5173` | Browser origin reserved for the auth milestone. Use the scheme and host with an optional port, without a path or trailing slash. |
-| `MONGODB_URI` | Required | MongoDB connection string. Keep it in your local environment. |
-| `MONGODB_DB` | `notes_app_dev` | Database selected for the connection. |
+Backend tests provision a disposable MongoDB replica set and use their own data. The first run may download the pinned MongoDB binary.
 
-See the [API contract](docs/api-contract.md) and [architecture](docs/architecture.md) for the current backend and the planned integration points.
+- [User guide](docs/user-guide.md)
+- [Architecture](docs/architecture.md) and [API contract](docs/api-contract.md)
+- [Production deployment](docs/deployment.md) and [security](docs/security.md)
+- [Quality checks](docs/quality.md), [acceptance checklist](docs/acceptance-checklist.md), and [review log](docs/review-log.md)

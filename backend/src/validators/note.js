@@ -2,6 +2,15 @@ import { z } from 'zod';
 import { AppError } from '../utils/errors.js';
 import { normalizeEditorContent } from '../utils/editor-content.js';
 
+export const noteBodyLimit = 100 * 1024;
+
+export function requireEditableNoteSize({ title, contentJson }) {
+  const update = { title, contentJson, status: 'archived', version: Number.MAX_SAFE_INTEGER - 1 };
+  if (Buffer.byteLength(JSON.stringify(update)) > noteBodyLimit) {
+    throw new AppError(413, 'NOTE_TOO_LARGE', 'The note is too large to save. Shorten its content and try again.');
+  }
+}
+
 const status = z.enum(['active', 'archived']);
 const title = z.string().trim().min(1).max(200);
 const content = z.unknown().transform((value, context) => {
@@ -22,6 +31,9 @@ const update = z.strictObject({
 }).refine((value) => value.title !== undefined || value.contentJson !== undefined || value.status !== undefined);
 const positiveInteger = (max) => z.string().regex(/^[1-9]\d{0,3}$/).transform(Number).pipe(z.number().max(max));
 const pagination = z.strictObject({
+  q: z.string().trim().max(100).optional(),
+  status: status.optional(),
+  sort: z.enum(['newest', 'oldest']).default('newest'),
   page: positiveInteger(1000).prefault('1'),
   limit: positiveInteger(50).prefault('20'),
 });
@@ -38,7 +50,7 @@ export function readNoteId(value) {
 }
 
 export function readPagination(query) {
-  return parse(pagination, query, 'INVALID_PAGINATION', 'Provide a valid page and limit.');
+  return parse(pagination, query, 'INVALID_PAGINATION', 'Provide valid pagination, search, and filter options.');
 }
 
 export function readNoteInput(body, editing = false) {

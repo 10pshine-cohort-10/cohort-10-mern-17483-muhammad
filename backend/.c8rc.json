@@ -1,0 +1,7 @@
+{
+  "all": true,
+  "include": ["src/**/*.js"],
+  "reporter": ["text-summary", "lcov"],
+  "check-coverage": true,
+  "lines": 80
+}

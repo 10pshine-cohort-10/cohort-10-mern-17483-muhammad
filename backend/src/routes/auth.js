@@ -7,10 +7,10 @@ import { createAuthRateLimit } from '../middleware/rate-limit.js';
 import { sessionCookies } from '../utils/session.js';
 import { validateLogin, validateRegistration } from '../validators/auth.js';
 
-export function createAuthRouter(db, config) {
+export function createAuthRouter(db, config, disconnectSession) {
   const router = Router();
   const cookies = sessionCookies(config.NODE_ENV === 'production');
-  const controller = authController(db, cookies, config.SESSION_TTL_MINUTES);
+  const controller = authController(db, cookies, config.SESSION_TTL_MINUTES, disconnectSession);
   const authenticate = requireAuth(db, cookies);
   const limit = createAuthRateLimit();
 

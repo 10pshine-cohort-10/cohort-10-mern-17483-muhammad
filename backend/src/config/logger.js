@@ -3,7 +3,15 @@ import pino from 'pino';
 import pinoHttp from 'pino-http';
 
 export function createLogger(destination) {
-  return pino(destination);
+  return pino({
+    redact: {
+      paths: [
+        'password', 'passwordHash', 'token', 'tokenHash', 'csrfToken', 'MONGODB_URI',
+        'headers.*', 'req.headers.*', 'res.headers.*', 'req.body', 'req.query',
+      ],
+      remove: true,
+    },
+  }, destination);
 }
 
 function requestFields(req, res, { responseTime }) {
