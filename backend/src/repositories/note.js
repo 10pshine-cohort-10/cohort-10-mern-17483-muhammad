@@ -23,6 +23,15 @@ export function findNote(db, userId, noteId, session) {
   return db.models.Note.findOne(noteFilter(userId, noteId)).session(session ?? null).lean().exec();
 }
 
+export function listNotes(db, userId, { page, limit }) {
+  return db.models.Note.find(ownerFilter(userId))
+    .select('title status version createdAt updatedAt')
+    .sort({ updatedAt: -1, _id: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit + 1)
+    .lean().exec();
+}
+
 export async function updateNote(db, userId, noteId, version, patch, session) {
   const filter = noteFilter(userId, noteId);
   if (!Number.isSafeInteger(version) || version < 0 || version === Number.MAX_SAFE_INTEGER) {

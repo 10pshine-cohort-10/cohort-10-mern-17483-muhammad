@@ -8,6 +8,7 @@ export async function startTestDatabase() {
     instanceOpts: [{ ip: '127.0.0.1' }],
     replSet: { count: 1, storageEngine: 'wiredTiger', ip: '127.0.0.1' },
   });
+  const [member] = replica.servers;
   try {
     const databaseConfig = {
       MONGODB_URI: replica.getUri(),
@@ -17,11 +18,8 @@ export async function startTestDatabase() {
     return {
       db,
       databaseConfig,
-      stopMembers: () => replica.stop({ doCleanup: false }),
-      async restartMembers() {
-        await replica.start();
-        await replica.waitUntilRunning();
-      },
+      stopMembers: () => member.stop({ doCleanup: false, force: false }),
+      restartMembers: () => member.start(true),
       async close() {
         try {
           await db.destroy();
